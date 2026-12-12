@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { searchPlacesNominatim } from '../../api/nominatim'
 import { searchPlaces, type Place } from '../../api/photon'
 import styles from './AddressInput.module.css'
+
+type Status = 'idle' | 'fallback' | 'searching' | 'empty' | 'error'
+
+const STATUS_TEXT: Record<Exclude<Status, 'idle'>, string> = {
+  fallback: 'Podpowiedzi niedostępne — naciśnij Enter, aby wyszukać',
+  searching: 'Szukam…',
+  empty: 'Nic nie znaleziono',
+  error: 'Wyszukiwanie niedostępne — naciśnij Enter, aby spróbować ponownie',
+}
 
 type Props = {
   value: string
@@ -14,7 +24,10 @@ export function AddressInput({ value, placeholder, onSelect, ...rest }: Props) {
   const [results, setResults] = useState<Place[]>([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  /** Shown in the dropdown when there are no results to list. */
+  const [status, setStatus] = useState<Status>('idle')
   const dirty = useRef(false)
+  const fallbackCtrl = useRef<AbortController | null>(null)
 
   useEffect(() => {
     setText(value)
@@ -24,6 +37,7 @@ export function AddressInput({ value, placeholder, onSelect, ...rest }: Props) {
   useEffect(() => {
     if (!dirty.current || text.trim().length < 3) {
       setResults([])
+      setStatus('idle')
       return
     }
     const ctrl = new AbortController()
@@ -32,16 +46,41 @@ export function AddressInput({ value, placeholder, onSelect, ...rest }: Props) {
         (r) => {
           setResults(r)
           setActive(0)
+          setStatus(r.length ? 'idle' : 'empty')
           setOpen(true)
         },
-        () => {},
+        () => {
+          if (ctrl.signal.aborted) return
+          // Photon unreachable: offer an explicit (Enter) Nominatim search instead.
+          setResults([])
+          setStatus('fallback')
+          setOpen(true)
+        },
       )
     }, 300)
     return () => {
       clearTimeout(t)
       ctrl.abort()
+      fallbackCtrl.current?.abort()
     }
   }, [text])
+
+  const searchFallback = () => {
+    fallbackCtrl.current?.abort()
+    const ctrl = (fallbackCtrl.current = new AbortController())
+    setStatus('searching')
+    setOpen(true)
+    searchPlacesNominatim(text, ctrl.signal).then(
+      (r) => {
+        setResults(r)
+        setActive(0)
+        setStatus(r.length ? 'idle' : 'empty')
+      },
+      () => {
+        if (!ctrl.signal.aborted) setStatus('error')
+      },
+    )
+  }
 
   const choose = (place: Place) => {
     setOpen(false)
@@ -74,6 +113,11 @@ export function AddressInput({ value, placeholder, onSelect, ...rest }: Props) {
           if (!text.trim()) setText(value)
         }}
         onKeyDown={(e) => {
+          if (e.key === 'Enter' && !results.length && (status === 'fallback' || status === 'error')) {
+            e.preventDefault()
+            searchFallback()
+            return
+          }
           if (!open || !results.length) return
           if (e.key === 'ArrowDown') {
             e.preventDefault()
@@ -113,6 +157,11 @@ export function AddressInput({ value, placeholder, onSelect, ...rest }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {open && results.length === 0 && status !== 'idle' && (
+        <div className={styles.list} role="status">
+          <div className={styles.hint}>{STATUS_TEXT[status]}</div>
+        </div>
       )}
     </div>
   )

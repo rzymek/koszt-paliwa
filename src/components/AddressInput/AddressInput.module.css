@@ -61,3 +61,9 @@
   font-size: 12px;
   color: var(--muted);
 }
+
+.hint {
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}

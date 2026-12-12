@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapNominatimReverse } from './nominatim'
+import { mapNominatimReverse, mapNominatimSearch } from './nominatim'
 import { mapOsrmResponse } from './osrm'
 import { mapPhotonFeature } from './photon'
 
@@ -49,5 +49,24 @@ describe('mapNominatimReverse', () => {
         address: { road: 'Marszałkowska', house_number: '1', city: 'Warszawa', state: 'województwo mazowieckie' },
       }),
     ).toEqual({ label: 'Marszałkowska 1, Warszawa', state: 'województwo mazowieckie' })
+  })
+})
+
+describe('mapNominatimSearch', () => {
+  it('maps a named place with locality, state and parsed coordinates', () => {
+    expect(
+      mapNominatimSearch({
+        lat: '53.01',
+        lon: '18.6',
+        name: 'Przeskok',
+        display_name: 'Przeskok, Toruń, województwo kujawsko-pomorskie, Polska',
+        address: { road: 'Przeskok', city: 'Toruń', state: 'województwo kujawsko-pomorskie', country: 'Polska' },
+      }),
+    ).toEqual({
+      label: 'Przeskok',
+      detail: 'Toruń, województwo kujawsko-pomorskie, Polska',
+      position: { lat: 53.01, lng: 18.6 },
+      state: 'województwo kujawsko-pomorskie',
+    })
   })
 })
